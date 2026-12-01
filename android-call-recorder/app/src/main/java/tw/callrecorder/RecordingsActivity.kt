@@ -87,7 +87,7 @@ class RecordingsActivity : AppCompatActivity() {
 
     private fun row(r: Recording, timeFmt: SimpleDateFormat): View {
         val isPlaying = playing == r.uri
-        val title = listOfNotNull(r.source?.label ?: "其他", r.peer).joinToString("・")
+        val title = listOfNotNull(r.source?.label ?: "其他", r.peer?.replace('_', ' ')).joinToString("・")
         val detail = "${timeFmt.format(Date(r.dateTaken))}　${DateUtils.formatElapsedTime(r.durationMs / 1000)}　${r.size / 1024} KB"
         return LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL

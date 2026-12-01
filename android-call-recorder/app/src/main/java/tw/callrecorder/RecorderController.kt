@@ -22,6 +22,8 @@ object RecorderController {
     private var savedAudioMode: Int? = null
     private var current: CallSource? = null
     private var currentFile: File? = null
+    private var startedAt = 0L
+    private var currentPeer: String? = null
 
     fun isWriting(f: File) = f == currentFile
 
@@ -36,6 +38,8 @@ object RecorderController {
             EventLog.add(app, "${source.label} 通話：已在錄音中（${current?.label}），略過"); return
         }
         current = source
+        currentPeer = peer
+        startedAt = System.currentTimeMillis()
         val group = source.group
         val delay = delayOverrideMs ?: if (group == Group.PHONE) Settings.phoneDelayMs(app) else 0L
         EventLog.add(app, "偵測到 ${source.label} 通話${peer?.let { "（$it）" } ?: ""}，${delay / 1000.0} 秒後開始錄音")
@@ -65,17 +69,32 @@ object RecorderController {
         pending?.let { handler.removeCallbacks(it); EventLog.add(app, "通話在開始錄音前就結束，取消") }
         pending = null
         val file = currentFile
+        val source = current
+        val peer = currentPeer
+        val since = startedAt
         recorder?.let { r ->
             currentFile = null
             Thread {
                 r.stop()
-                val size = (file?.length() ?: 0) / 1024
-                val uri = file?.let { Recordings.publish(app, it) }
-                EventLog.add(app, "錄音結束：${file?.name ?: "（無檔案）"}，$size KB" + if (uri != null) "，已存到 ${Recordings.relativePath}" else "")
+                // 一般電話：從通話紀錄補上號碼與聯絡人名稱，並改檔名
+                var finalFile = file
+                if (file != null && source == CallSource.PHONE && peer == null) {
+                    CallLogLookup.lastCall(app, since)?.let { p ->
+                        val renamed = File(file.parentFile, "${file.nameWithoutExtension}_${safe(p.label())}.m4a")
+                        if (file.renameTo(renamed)) {
+                            finalFile = renamed
+                            EventLog.add(app, "通話對象：${p.name?.let { "$it " } ?: ""}${p.number}")
+                        }
+                    }
+                }
+                val size = (finalFile?.length() ?: 0) / 1024
+                val uri = finalFile?.let { Recordings.publish(app, it) }
+                EventLog.add(app, "錄音結束：${finalFile?.name ?: "（無檔案）"}，$size KB" + if (uri != null) "，已存到 ${Recordings.relativePath}" else "")
             }.start()
         }
         recorder = null
         current = null
+        currentPeer = null
         restoreAudioMode(app)
         RecordingService.hideNotification(app)
     }
@@ -91,9 +110,10 @@ object RecorderController {
         savedAudioMode = null
     }
 
+    private fun safe(s: String) = s.replace(Regex("[^\\p{L}\\p{N}+_-]"), "_").take(40)
+
     private fun fileName(source: CallSource, peer: String?): String {
         val ts = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.TAIWAN).format(Date())
-        val safePeer = peer?.replace(Regex("[^\\p{L}\\p{N}+_-]"), "_")?.take(40)
-        return listOfNotNull(ts, source.name, safePeer).joinToString("_") + ".m4a"
+        return listOfNotNull(ts, source.name, peer?.let(::safe)).joinToString("_") + ".m4a"
     }
 }
