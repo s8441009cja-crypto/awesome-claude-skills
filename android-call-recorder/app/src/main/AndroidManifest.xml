@@ -11,6 +11,11 @@
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <!-- 讀取公開資料夾中的錄音（重新安裝後仍可看到舊檔） -->
     <uses-permission android:name="android.permission.READ_MEDIA_AUDIO" />
+    <!-- 管理所有檔案：錄音存到「內部儲存空間/古文選」（一般 App 只能寫 Music、Recordings 等資料夾） -->
+    <uses-permission
+        android:name="android.permission.MANAGE_EXTERNAL_STORAGE"
+        xmlns:tools="http://schemas.android.com/tools"
+        tools:ignore="ScopedStorage" />
     <uses-permission
         android:name="android.permission.READ_EXTERNAL_STORAGE"
         android:maxSdkVersion="32" />

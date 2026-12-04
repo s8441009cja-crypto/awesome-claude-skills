@@ -32,7 +32,6 @@ class MainActivity : AppCompatActivity() {
         setContentView(ScrollView(this).apply { addView(root) })
         requestRuntimePermissions()
         Recordings.migrate(this)
-        migrateFolder()
     }
 
     override fun onResume() {
@@ -40,6 +39,7 @@ class MainActivity : AppCompatActivity() {
         CallAccessibilityService.instance?.ensureListening()
         if (isAccessibilityOn()) AccessibilityHealer.checkSoon(this, 1_500)
         if (isNotificationListenerOn()) NotificationListenerHealer.checkSoon(this, 1_500)
+        migrateFolder()
         render()
     }
 
@@ -75,6 +75,15 @@ class MainActivity : AppCompatActivity() {
         }
         step("略過電池最佳化（避免背景被殺）", isIgnoringBattery()) {
             startActivity(Intent(SysSettings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:$packageName")))
+        }
+        if (Build.VERSION.SDK_INT >= 30) {
+            step("管理所有檔案（錄音存到 內部儲存空間/${Recordings.FOLDER}）", Recordings.hasAllFilesAccess()) {
+                try {
+                    startActivity(Intent(SysSettings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:$packageName")))
+                } catch (_: Exception) {
+                    startActivity(Intent(SysSettings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION))
+                }
+            }
         }
         text("提示：不開擴音時，若對方聲音太小，請調高「清晰度提高」或換音源。")
 
@@ -128,7 +137,7 @@ class MainActivity : AppCompatActivity() {
                 render()
             }
         })
-        text("錄音檔：共 ${Recordings.count(this)} 個（${Recordings.relativePath}）")
+        text("錄音檔：共 ${Recordings.count(this)} 個（內部儲存空間/${Recordings.relativePath}）")
         root.addView(LinearLayout(this).apply {
             addView(Button(context).apply {
                 text = "開啟錄音資料夾"
@@ -182,18 +191,37 @@ class MainActivity : AppCompatActivity() {
 
     private var pendingMove: List<android.net.Uri> = emptyList()
 
-    /** 把舊資料夾「通話錄音」的錄音搬到「古文選」。 */
+    @Volatile private var migrating = false
+    private var askedMove = false
+
+    /** 把舊資料夾的錄音搬到「古文選」。 */
     private fun migrateFolder() {
+        if (migrating) return
+        migrating = true
         Thread {
+            try { workMigrate() } finally { migrating = false }
+        }.start()
+    }
+
+    private fun workMigrate() {
             try { Recordings.rescanFolder(this) } catch (_: Exception) { }
+            if (Recordings.hasAllFilesAccess()) {
+                val n = try { Recordings.moveAllToRoot(this) } catch (e: Exception) { EventLog.add(this, "搬移錄音失敗", e); 0 }
+                if (n > 0) {
+                    EventLog.add(this, "已把 $n 個錄音搬到 內部儲存空間/${Recordings.FOLDER}")
+                    runOnUiThread { render() }
+                }
+                return
+            }
             val old = try { Recordings.listInOldFolders(this) } catch (_: Exception) { emptyList() }
-            if (old.isEmpty()) return@Thread
+            if (old.isEmpty()) return
             val failed = old.filter { uri ->
                 try { Recordings.moveToCurrentFolder(this, uri); false } catch (_: SecurityException) { true }
                     catch (e: Exception) { EventLog.add(this, "搬移錄音失敗", e); false }
             }
-            EventLog.add(this, "已把 ${old.size - failed.size} 個錄音搬到 ${Recordings.relativePath}")
-            if (failed.isNotEmpty() && Build.VERSION.SDK_INT >= 30) runOnUiThread {
+            if (old.size > failed.size) EventLog.add(this, "已把 ${old.size - failed.size} 個錄音搬到 ${Recordings.relativePath}")
+            if (failed.isNotEmpty() && Build.VERSION.SDK_INT >= 30 && !askedMove) runOnUiThread {
+                askedMove = true
                 // 舊版 App 錄的檔案需使用者同意一次才能搬
                 pendingMove = failed
                 @Suppress("DEPRECATION")
@@ -202,7 +230,6 @@ class MainActivity : AppCompatActivity() {
                     REQ_MOVE, null, 0, 0, 0,
                 )
             }
-        }.start()
     }
 
     @Deprecated("Deprecated in Java")
