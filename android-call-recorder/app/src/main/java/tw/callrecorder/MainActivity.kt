@@ -32,6 +32,7 @@ class MainActivity : AppCompatActivity() {
         setContentView(ScrollView(this).apply { addView(root) })
         requestRuntimePermissions()
         Recordings.migrate(this)
+        migrateFolder()
     }
 
     override fun onResume() {
@@ -179,10 +180,47 @@ class MainActivity : AppCompatActivity() {
         })
     }
 
+    private var pendingMove: List<android.net.Uri> = emptyList()
+
+    /** 把舊資料夾「通話錄音」的錄音搬到「古文選」。 */
+    private fun migrateFolder() {
+        Thread {
+            try { Recordings.rescanFolder(this) } catch (_: Exception) { }
+            val old = try { Recordings.listInOldFolders(this) } catch (_: Exception) { emptyList() }
+            if (old.isEmpty()) return@Thread
+            val failed = old.filter { uri ->
+                try { Recordings.moveToCurrentFolder(this, uri); false } catch (_: SecurityException) { true }
+                    catch (e: Exception) { EventLog.add(this, "搬移錄音失敗", e); false }
+            }
+            EventLog.add(this, "已把 ${old.size - failed.size} 個錄音搬到 ${Recordings.relativePath}")
+            if (failed.isNotEmpty() && Build.VERSION.SDK_INT >= 30) runOnUiThread {
+                // 舊版 App 錄的檔案需使用者同意一次才能搬
+                pendingMove = failed
+                @Suppress("DEPRECATION")
+                startIntentSenderForResult(
+                    android.provider.MediaStore.createWriteRequest(contentResolver, failed).intentSender,
+                    REQ_MOVE, null, 0, 0, 0,
+                )
+            }
+        }.start()
+    }
+
     @Deprecated("Deprecated in Java")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         @Suppress("DEPRECATION")
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == REQ_MOVE) {
+            val items = pendingMove
+            pendingMove = emptyList()
+            if (resultCode == RESULT_OK) Thread {
+                val ok = items.count { uri ->
+                    try { Recordings.moveToCurrentFolder(this, uri); true } catch (e: Exception) { EventLog.add(this, "搬移錄音失敗", e); false }
+                }
+                EventLog.add(this, "已把 $ok 個舊錄音搬到 ${Recordings.relativePath}")
+                runOnUiThread { render() }
+            }.start()
+            return
+        }
         if (requestCode == REQ_AUTO_BACKUP && resultCode == RESULT_OK) {
             data?.data?.let {
                 try {
@@ -232,5 +270,8 @@ class MainActivity : AppCompatActivity() {
         })
 
 
-    companion object { private const val REQ_AUTO_BACKUP = 51 }
+    companion object {
+        private const val REQ_AUTO_BACKUP = 51
+        private const val REQ_MOVE = 52
+    }
 }

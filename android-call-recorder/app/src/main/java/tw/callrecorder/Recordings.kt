@@ -8,6 +8,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
+import android.media.MediaScannerConnection
 import java.io.File
 
 /** 一筆錄音（存在 MediaStore 公開資料夾）。 */
@@ -30,10 +31,13 @@ data class Recording(
  * 這樣檔案管理員、音樂 App 都看得到，且清單不會出現錄到一半的檔案。
  */
 object Recordings {
-    const val FOLDER = "通話錄音"
+    const val FOLDER = "古文選"
+    /** 舊版用過的資料夾名稱：清單會一併讀取，並自動搬到新資料夾。 */
+    private val OLD_FOLDERS = listOf("通話錄音")
 
-    val relativePath: String
-        get() = (if (Build.VERSION.SDK_INT >= 31) Environment.DIRECTORY_RECORDINGS else Environment.DIRECTORY_MUSIC) + "/$FOLDER/"
+    private val baseDir get() = if (Build.VERSION.SDK_INT >= 31) Environment.DIRECTORY_RECORDINGS else Environment.DIRECTORY_MUSIC
+    val relativePath: String get() = "$baseDir/$FOLDER/"
+    private val oldPaths get() = OLD_FOLDERS.map { "$baseDir/$it/" }
 
     private val collection: Uri get() = MediaStore.Audio.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
 
@@ -86,7 +90,8 @@ object Recordings {
         val out = mutableListOf<Recording>()
         ctx.contentResolver.query(
             collection, projection,
-            "${MediaStore.MediaColumns.RELATIVE_PATH} = ?", arrayOf(relativePath),
+            "${MediaStore.MediaColumns.RELATIVE_PATH} IN (${(oldPaths + relativePath).joinToString(",") { "?" }})",
+            (oldPaths + relativePath).toTypedArray(),
             "${MediaStore.MediaColumns.DATE_ADDED} DESC",
         )?.use { c ->
             while (c.moveToNext()) {
@@ -95,6 +100,28 @@ object Recordings {
             }
         }
         return out.sortedByDescending { it.name } // 檔名以時間開頭，排序最準
+    }
+
+    /** 舊資料夾（通話錄音）裡的錄音。 */
+    fun listInOldFolders(ctx: Context): List<Uri> {
+        val out = mutableListOf<Uri>()
+        ctx.contentResolver.query(
+            collection, arrayOf(MediaStore.MediaColumns._ID),
+            "${MediaStore.MediaColumns.RELATIVE_PATH} IN (${oldPaths.joinToString(",") { "?" }})", oldPaths.toTypedArray(), null,
+        )?.use { c -> while (c.moveToNext()) out += ContentUris.withAppendedId(collection, c.getLong(0)) }
+        return out
+    }
+
+    /** 把一個錄音搬到新資料夾；不屬於本 App 的舊檔會丟 SecurityException（需使用者同意）。 */
+    fun moveToCurrentFolder(ctx: Context, uri: Uri) {
+        ctx.contentResolver.update(uri, ContentValues().apply { put(MediaStore.MediaColumns.RELATIVE_PATH, relativePath) }, null, null)
+    }
+
+    /** 若使用者在檔案管理員手動建立／改名了資料夾，重新掃描讓系統媒體庫認得裡面的檔案。 */
+    fun rescanFolder(ctx: Context) {
+        val dir = File(Environment.getExternalStorageDirectory(), relativePath)
+        val files = dir.listFiles { f -> f.extension == "m4a" }?.map { it.absolutePath }.orEmpty()
+        if (files.isNotEmpty()) MediaScannerConnection.scanFile(ctx, files.toTypedArray(), null, null)
     }
 
     fun count(ctx: Context) = try { list(ctx).size } catch (_: Exception) { 0 }
