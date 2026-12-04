@@ -83,7 +83,7 @@ object AccessibilityHealer {
         try {
             nm.notify(NOTIF_ID, NotificationCompat.Builder(ctx, CHANNEL)
                 .setSmallIcon(android.R.drawable.stat_notify_error)
-                .setContentTitle("通話錄音暫停運作")
+                .setContentTitle("古文暫停運作")
                 .setContentText("無障礙服務被系統停止，點此重新開啟")
                 .setContentIntent(pi)
                 .setAutoCancel(true)

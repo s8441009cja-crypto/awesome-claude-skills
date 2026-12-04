@@ -1,12 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 麥克風＋錄音紅點 -->
+<!-- 翻開的古書 -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp" android:height="108dp"
     android:viewportWidth="108" android:viewportHeight="108">
-    <path android:fillColor="#FFFFFF"
-        android:pathData="M54,30a8,8 0,0 0,-8 8v16a8,8 0,0 0,16 0V38a8,8 0,0 0,-8 -8z" />
-    <path android:fillColor="#FFFFFF"
-        android:pathData="M68,54a14,14 0,0 1,-28 0h-4a18,18 0,0 0,16 17.9V78h4v-6.1A18,18 0,0 0,72 54z" />
-    <path android:fillColor="#FF5252"
-        android:pathData="M74,30m-6,0a6,6 0,1 1,12 0a6,6 0,1 1,-12 0" />
+    <!-- 左頁 -->
+    <path android:fillColor="#FFF6E5"
+        android:pathData="M52,36 C46,32 38,31 30,32 L30,72 C38,71 46,72 52,76 Z" />
+    <!-- 右頁 -->
+    <path android:fillColor="#FFF6E5"
+        android:pathData="M56,36 C62,32 70,31 78,32 L78,72 C70,71 62,72 56,76 Z" />
+    <!-- 直排文字線 -->
+    <path android:strokeColor="#7B4A2A" android:strokeWidth="2" android:strokeLineCap="round"
+        android:pathData="M36,40 L36,66 M42,39 L42,67 M47,40 L47,68 M61,40 L61,68 M66,39 L66,67 M72,40 L72,66" />
 </vector>

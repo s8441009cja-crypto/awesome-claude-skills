@@ -139,7 +139,26 @@ class MainActivity : AppCompatActivity() {
             })
         })
 
-        header("5. 診斷記錄")
+        header("5. 備份")
+        val folder = Backup.autoFolder(this)
+        text(if (folder != null) "自動備份資料夾：${Backup.describe(folder)}\n每次錄完會自動複製一份到這裡。"
+             else "自動備份：未設定。指定資料夾後，每次錄完會自動複製一份。")
+        root.addView(LinearLayout(this).apply {
+            addView(Button(context).apply {
+                text = if (folder == null) "設定自動備份資料夾" else "更換資料夾"
+                setOnClickListener {
+                    @Suppress("DEPRECATION")
+                    startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT_TREE), REQ_AUTO_BACKUP)
+                }
+            })
+            if (folder != null) addView(Button(context).apply {
+                text = "停用"
+                setOnClickListener { Backup.setAutoFolder(context, null); render() }
+            })
+        })
+        text("備份到 Google 雲端硬碟：到「開啟錄音資料夾」按「☁ 備份未備份的」，或選取後按「☁ 雲端硬碟」。")
+
+        header("6. 診斷記錄")
         text("版本：${packageManager.getPackageInfo(packageName, 0).versionName}")
         text(if (isAccessibilityOn()) "無障礙服務：${if (CallAccessibilityService.instance != null) "執行中" else "已開啟但未執行（請關閉再重新開啟）"}" else "無障礙服務：未開啟")
         text(if (isNotificationListenerOn()) "通知存取：${if (VoipCallListenerService.connected) "已連線" else "已開啟但未連線（正在自動重新連線）"}" else "通知存取：未開啟")
@@ -158,6 +177,24 @@ class MainActivity : AppCompatActivity() {
             textSize = 11f
             setTextIsSelectable(true)
         })
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        @Suppress("DEPRECATION")
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == REQ_AUTO_BACKUP && resultCode == RESULT_OK) {
+            data?.data?.let {
+                try {
+                    Backup.setAutoFolder(this, it)
+                    EventLog.add(this, "自動備份資料夾設為 ${Backup.describe(it)}")
+                } catch (e: Exception) {
+                    EventLog.add(this, "無法使用這個資料夾", e)
+                    android.widget.Toast.makeText(this, "無法使用這個資料夾，請換一個", android.widget.Toast.LENGTH_LONG).show()
+                }
+            }
+            render()
+        }
     }
 
     private fun isAccessibilityOn(): Boolean {
@@ -194,4 +231,6 @@ class MainActivity : AppCompatActivity() {
             setOnClickListener { onClick() }
         })
 
+
+    companion object { private const val REQ_AUTO_BACKUP = 51 }
 }

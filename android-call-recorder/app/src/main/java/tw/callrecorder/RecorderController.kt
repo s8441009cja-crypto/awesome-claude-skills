@@ -90,6 +90,7 @@ object RecorderController {
                 val size = (finalFile?.length() ?: 0) / 1024
                 val uri = finalFile?.let { Recordings.publish(app, it) }
                 EventLog.add(app, "錄音結束：${finalFile?.name ?: "（無檔案）"}，$size KB" + if (uri != null) "，已存到 ${Recordings.relativePath}" else "")
+                if (uri != null) Backup.autoBackup(app, uri, finalFile!!.name)
             }.start()
         }
         recorder = null
