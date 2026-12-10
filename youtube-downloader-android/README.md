@@ -28,7 +28,16 @@ echo "sdk.dir=/path/to/android-sdk" > local.properties
 ./gradlew assembleRelease
 # 產出：app/build/outputs/apk/release/*.apk
 ```
-目前 release 版以 debug 金鑰簽章，方便側載；若要上架或長期更新，請改用自己的簽章金鑰。
+### 正式簽章
+在專案根目錄放一份 `keystore.properties`（已列入 `.gitignore`，不會上傳）：
+```properties
+storeFile=release/signing/ytdownloader-release.jks
+storePassword=你的密碼
+keyAlias=ytdownloader
+keyPassword=你的密碼
+```
+有這個檔案時 `assembleRelease` 會用正式金鑰簽章；沒有則退回 debug 金鑰（僅供測試）。
+**金鑰檔與密碼務必備份**：遺失後就無法再發佈可「覆蓋安裝」的新版本。
 
 ## 程式結構
 | 檔案 | 說明 |
